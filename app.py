@@ -241,17 +241,31 @@ elif page == "About Model":
         "trained on the Pima Indians Diabetes dataset."
     )
 
-    st.subheader("Model Performance")
+    
+    st.subheader("SMOTE Random Forest Performance")
 
-    col1, col2, col3 = st.columns(3)
+    col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric("Accuracy", "76.62%")
-    col2.metric("Precision", "69.57%")
-    col3.metric("Recall", "59.26%")
+    col1.metric("Accuracy", "75.32%")
+    col2.metric("Precision", "63.33%")
+    col3.metric("Recall", "70.37%")
+    col4.metric("F1 Score", "66.67%")
+    st.subheader("Dataset Balancing")
 
+    st.write("""
+    SMOTE (Synthetic Minority Over-sampling Technique)
+    was applied to the training dataset to balance
+    the diabetes outcome classes.
+""")
+
+    col1, col2 = st.columns(2)
+
+    col1.metric("Before SMOTE", "400 : 214")
+    col2.metric("After SMOTE", "400 : 400")
     st.info(
-        "These are results from one test split, "
-        "not evidence of clinical reliability."
+        "This project uses a Random Forest classifier "
+"with SMOTE-based training data balancing, "
+"trained on the Pima Indians Diabetes dataset."
     )
 
     st.subheader("Input Features")

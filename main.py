@@ -9,7 +9,8 @@ import seaborn as sns
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import Pipeline
+from imblearn.pipeline import Pipeline
+from imblearn.over_sampling import SMOTE
 import joblib
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier
@@ -204,12 +205,15 @@ print("Testing Target:", y_test.shape)
 logistic_model = Pipeline([
     ("imputer", SimpleImputer(strategy="median")),
     ("scaler", StandardScaler()),
+    ("smote", SMOTE(random_state=42)),
     ("model", LogisticRegression(max_iter=1000))
 ])
 
 # Model 2: Decision Tree
 decision_tree = Pipeline([
     ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler()),
+    ("smote", SMOTE(random_state=42)),
     ("model", DecisionTreeClassifier(
         max_depth=5,
         random_state=42
@@ -219,12 +223,13 @@ decision_tree = Pipeline([
 # Model 3: Random Forest
 random_forest = Pipeline([
     ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler()),
+    ("smote", SMOTE(random_state=42)),
     ("model", RandomForestClassifier(
         n_estimators=100,
         random_state=42
     ))
 ])
-
 # Store all models in a dictionary
 models = {
     "Logistic Regression": logistic_model,
@@ -232,37 +237,79 @@ models = {
     "Random Forest": random_forest
 }
 
-# Train and evaluate all models
-for name, model in models.items():
+# Random Forest: Original vs SMOTE Comparison
 
-    print("\n" + "=" * 45)
-    print(name)
-    print("=" * 45)
+# 1. Original Random Forest (without SMOTE)
+original_random_forest = Pipeline([
+    ("imputer", SimpleImputer(strategy="median")),
+    ("model", RandomForestClassifier(
+        n_estimators=100,
+        random_state=42
+    ))
+])
 
-    # Train
-    model.fit(X_train, y_train)
+# 2. Train original Random Forest
+original_random_forest.fit(X_train, y_train)
 
-    # Predict
-    y_pred = model.predict(X_test)
+# 3. Train SMOTE Random Forest
+random_forest.fit(X_train, y_train)
 
-    # Evaluation
-    print("Accuracy:", accuracy_score(y_test, y_pred))
-    print("Precision:", precision_score(y_test, y_pred))
-    print("Recall:", recall_score(y_test, y_pred))
-    print("F1 Score:", f1_score(y_test, y_pred))
+# 4. Predictions on the same test data
+original_pred = original_random_forest.predict(X_test)
+smote_pred = random_forest.predict(X_test)
 
-    print("\nConfusion Matrix:")
-    print(confusion_matrix(y_test, y_pred))
+# 5. Compare performance
+comparison_results = []
 
-    print("\nClassification Report:")
-    print(classification_report(y_test, y_pred))
-    
-    
-    
-    # Store evaluation results
+for name, predictions in [
+    ("Original Random Forest", original_pred),
+    ("SMOTE Random Forest", smote_pred)
+]:
+
+    comparison_results.append({
+        "Model": name,
+        "Accuracy": accuracy_score(y_test, predictions),
+        "Precision": precision_score(
+            y_test, predictions, zero_division=0
+        ),
+        "Recall": recall_score(
+            y_test, predictions, zero_division=0
+        ),
+        "F1 Score": f1_score(
+            y_test, predictions, zero_division=0
+        )
+    })
+
+    print(f"\n{name}")
+    print("Confusion Matrix:")
+    print(confusion_matrix(y_test, predictions))
+
+# 6. Display comparison table
+comparison_df = pd.DataFrame(comparison_results)
+
+print("\nRANDOM FOREST: ORIGINAL vs SMOTE")
+print(comparison_df.to_string(index=False))
+
+# Verify SMOTE balancing
+
+imputer = SimpleImputer(strategy="median")
+scaler = StandardScaler()
+smote = SMOTE(random_state=42)
+
+X_train_imputed = imputer.fit_transform(X_train)
+X_train_scaled = scaler.fit_transform(X_train_imputed)
+
+X_train_balanced, y_train_balanced = smote.fit_resample(
+    X_train_scaled,
+    y_train
+)
+
+print("\nBefore SMOTE:")
+print(y_train.value_counts())
+
+print("\nAfter SMOTE:")
+print(pd.Series(y_train_balanced).value_counts())
 results = []
-
-# Store confusion matrices
 confusion_matrices = {}
 
 for name, model in models.items():
@@ -271,19 +318,30 @@ for name, model in models.items():
     print(name)
     print("=" * 40)
 
-    # Train model
+    # Train model using balanced training data
     model.fit(X_train, y_train)
 
-    # Predict
+    # Predict on original test data
     y_pred = model.predict(X_test)
 
-    # Calculate metrics
+    # Evaluation metrics
     accuracy = accuracy_score(y_test, y_pred)
-    precision = precision_score(y_test, y_pred)
-    recall = recall_score(y_test, y_pred)
-    f1 = f1_score(y_test, y_pred)
+    precision = precision_score(y_test, y_pred, zero_division=0)
+    recall = recall_score(y_test, y_pred, zero_division=0)
+    f1 = f1_score(y_test, y_pred, zero_division=0)
 
-    # Store results
+    print("Accuracy:", accuracy)
+    print("Precision:", precision)
+    print("Recall:", recall)
+    print("F1 Score:", f1)
+
+    print("\nConfusion Matrix:")
+    cm = confusion_matrix(y_test, y_pred)
+    print(cm)
+
+    print("\nClassification Report:")
+    print(classification_report(y_test, y_pred, zero_division=0))
+
     results.append({
         "Model": name,
         "Accuracy": accuracy,
@@ -292,9 +350,7 @@ for name, model in models.items():
         "F1 Score": f1
     })
 
-    confusion_matrices[name] = confusion_matrix(
-        y_test, y_pred
-    )
+    confusion_matrices[name] = cm
 
 # Convert results into DataFrame
 results_df = pd.DataFrame(results)
@@ -368,12 +424,10 @@ for name, model in models.items():
     
     
     # Save Random Forest model
-
 joblib.dump(
-    models["Random Forest"],
+    random_forest,
     "random_forest_diabetes_model.pkl"
 )
 
-print("\nRandom Forest model saved successfully!")
-
+print("\nSMOTE Random Forest model saved successfully!")
 
