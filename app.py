@@ -2,6 +2,7 @@
 import streamlit as st
 import pandas as pd
 import joblib
+from pathlib import path
 
 # --------------------------------
 # PAGE CONFIGURATION
@@ -16,13 +17,29 @@ st.set_page_config(
 # --------------------------------
 # LOAD MODEL
 # --------------------------------
+from pathlib import Path
+import streamlit as st
+import joblib
+MODEL_PATH = Path(__file__).resolve().parent / "random_forest_diabetes_model.pkl"
 
 @st.cache_resource
 def load_model():
-    return joblib.load("random_forest_diabetes_model.pkl")
+    if not MODEL_PATH.exists():
+        st.error("Model file not found!")
+        st.stop()
+
+    try:
+        return joblib.load(MODEL_PATH)
+
+    except ModuleNotFoundError as e:
+        st.error(f"Missing Python module: {e.name}")
+        st.stop()
+
+    except Exception as e:
+        st.error(f"Model loading failed: {e}")
+        st.stop()
 
 model = load_model()
-
 # --------------------------------
 # CUSTOM CSS
 # --------------------------------
